@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#07040f">
+  <title>NEON APEX · 霓虹极速</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2307040f'/%3E%3Ctext x='32' y='45' font-family='Arial' font-size='38' font-weight='700' text-anchor='middle' fill='%23ff2e8a'%3EN%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css?v=97">
+  <link rel="stylesheet" href="css/garage.css?v=97">
+  <link rel="preload" as="fetch" href="js/draco/draco_decoder.wasm" crossorigin="anonymous">
+  <link rel="preload" as="fetch" href="js/draco/draco_wasm_wrapper.js" crossorigin="anonymous">
+  <script data-cfasync="false">
+    /* Start the selected car model download before the engine scripts run.
+       Keep this id -> file map in sync with CARS in js/game.js. */
+    (function () {
+      try {
+        var map = { phantom: 'porsche-911-930', viper: 'ferrari', kitsune: 'carconcept' };
+        var id = new URLSearchParams(location.search).get('car') || localStorage.getItem('neonapex.car') || 'phantom';
+        var link = document.createElement('link');
+        link.rel = 'preload';
+        link.as = 'fetch';
+        link.crossOrigin = 'anonymous';
+        link.href = 'assets/' + (map[id] || map.phantom) + '.glb?v=97';
+        document.head.appendChild(link);
+      } catch (e) { /* preload is optional */ }
+    })();
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="game" aria-hidden="true"></canvas>
+
+    <!-- ══════════════ ONE-FINGER TOUCH ══════════════ -->
+    <div id="easy-touch" class="hidden" aria-hidden="true">
+      <div id="easy-stick"><i id="easy-knob"></i></div>
+      <div class="easy-state" id="easy-state"></div>
+      <div class="easy-hint" id="easy-hint">
+        <b>单指操控</b>
+        <span>按住左右滑动转向 · 上滑氮气 · 下滑刹车 · 急弯自动漂移 · 自动给油</span>
+        <em>右上角可切换经典按钮</em>
+      </div>
+    </div>
+
+    <!-- ══════════════ HUD ══════════════ -->
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="hud-card lap-card">
+          <span class="hud-label">LAP</span>
+          <div class="lap-value"><span id="lap-current">1</span><em>/<span id="lap-total">2</span></em></div>
+          <div class="lap-pips" id="lap-pips"></div>
+        </div>
+        <div class="hud-card pos-card">
+          <span class="hud-label">POSITION</span>
+          <div class="pos-value"><small>P</small><span id="pos-current">7</span><em>/<span id="pos-total">7</span></em></div>
+        </div>
+        <div class="hud-timer">
+          <span class="hud-label">RACE TIME</span>
+          <strong id="race-time">00:00.000</strong>
+          <div class="lap-time-row">
+            <span>LAP</span><b id="lap-time">00:00.000</b>
+            <span>BEST</span><b id="best-lap">--:--.---</b>
+          </div>
+        </div>
+        <div class="hud-actions">
+          <button id="btn-control" class="icon-btn control-toggle" aria-label="切换操控方式" title="切换操控方式">
+            <svg viewBox="0 0 24 24"><path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11h.5V4.5a1.5 1.5 0 0 1 3 0V11h.5V6.5a1.5 1.5 0 0 1 3 0V13l1.2 1.1a4 4 0 0 1 1.3 3v1.4a2.5 2.5 0 0 1-2.5 2.5h-6.1a4 4 0 0 1-3-1.4L5 15.6a1.6 1.6 0 0 1 2.3-2.2L8 14.1V13z"/></svg>
+          </button>
+          <button id="btn-pause" class="icon-btn" aria-label="暂停">
+            <svg viewBox="0 0 24 24"><path d="M8 5h3v14H8zM13 5h3v14h-3z"/></svg>
+          </button>
+          <button id="btn-mute" class="icon-btn" aria-label="声音开关">
+            <svg viewBox="0 0 24 24" class="ic-sound"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
+            <svg viewBox="0 0 24 24" class="ic-muted"><path d="M4 9v6h4l5 4V5L8 9H4zm13.6 3 2.4 2.4-1.4 1.4-2.4-2.4-2.4 2.4-1.4-1.4 2.4-2.4-2.4-2.4 1.4-1.4 2.4 2.4 2.4-2.4 1.4 1.4z"/></svg>
+          </button>
+          <button id="btn-fullscreen" class="icon-btn" aria-label="全屏">
+            <svg viewBox="0 0 24 24"><path d="M4 9V4h5v2H6v3H4zm11-5h5v5h-2V6h-3V4zM4 15h2v3h3v2H4v-5zm14 0h2v5h-5v-2h3v-3z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- ══════════════ ARCADE HUD ══════════════ -->
+      <div id="arcade-hud" class="hidden">
+        <div class="arc-head">
+          <span id="arc-mode">NEON HUNT</span>
+          <em class="arc-mission-count" id="arc-mission-count"></em>
+          <div class="arc-score-wrap"><small>SCORE</small><b id="arc-score">0</b></div>
+        </div>
+        <div class="arc-combo-row">
+          <span id="arc-combo">x1.0 · 等待连击</span>
+          <div class="arc-combo-track"><i id="arc-combo-fill"></i></div>
+        </div>
+        <div class="arc-goal-row">
+          <span id="arc-goal-label">RINGS 0/24</span>
+          <div class="arc-goal-track"><i id="arc-goal-fill"></i></div>
+        </div>
+        <div class="arc-buffs" id="arc-buffs"></div>
+        <ul class="arc-missions" id="arc-missions"></ul>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="hud-left">
+          <div class="drift-box" id="drift-box">
+            <div class="drift-title"><span>DRIFT</span><b id="drift-mult">x1.0</b></div>
+            <div class="drift-score"><span id="drift-score">0</span><small>PTS</small></div>
+          </div>
+          <div class="nitro-box">
+            <div class="nitro-head"><span>NITRO</span><b id="nitro-pct">60</b></div>
+            <div class="nitro-track"><i id="nitro-fill"></i><div class="nitro-marks"></div></div>
+            <div class="nitro-hint">
+              <span class="keys-hint"><kbd>SPACE</kbd> 氮气 &nbsp;·&nbsp; <kbd>SHIFT</kbd> 漂移</span>
+              <span class="touch-hint">上滑 氮气 &nbsp;·&nbsp; 下滑 刹车 &nbsp;·&nbsp; 急弯 漂移</span>
+            </div>
+          </div>
+        </div>
+        <div class="speedo-wrap">
+          <canvas id="speedo" width="500" height="500"></canvas>
+        </div>
+      </div>
+
+      <div class="touch-controls" id="touch-controls">
+        <div class="touch-steer">
+          <button class="touch-btn" data-control="left" aria-label="左转">◀</button>
+          <button class="touch-btn" data-control="right" aria-label="右转">▶</button>
+        </div>
+        <div class="touch-pedals">
+          <button class="touch-btn small" data-control="drift" aria-label="漂移">漂移</button>
+          <button class="touch-btn nitro" data-control="boost" aria-label="氮气">N₂O</button>
+          <button class="touch-btn small" data-control="brake" aria-label="刹车">刹车</button>
+          <button class="touch-btn gas" data-control="accel" aria-label="加速">▲</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════ COUNTDOWN ══════════════ -->
+    <div id="countdown" class="hidden" aria-live="polite">
+      <div class="countdown-text" id="countdown-text">3</div>
+      <div class="countdown-sub" id="countdown-sub">HOLD ON</div>
+    </div>
+
+    <div id="popup-layer" aria-hidden="true"></div>
+
+    <!-- ══════════════ GARAGE / MENU ══════════════ -->
+    <section id="screen-menu" class="screen active">
+      <div class="menu-bg"></div>
+      <div class="garage-decor" aria-hidden="true">
+        <span class="gd-line gd-line-a"></span>
+        <span class="gd-line gd-line-b"></span>
+        <span class="gd-word">GARAGE</span>
+      </div>
+
+      <div class="g-shell">
+        <header class="g-top">
+          <div class="g-logo">
+            <div class="g-kicker"><i></i> NEON APEX · MOTORSPORT DIVISION</div>
+            <h1><span>NEON</span><span>APEX</span></h1>
+            <div class="g-cn">霓 虹 极 速 <em>PRIVATE GARAGE</em></div>
+          </div>
+          <div class="g-topmeta">
+            <div class="g-record">
+              <span>BEST LAP · 最佳单圈</span>
+              <b id="menu-best">--:--.---</b>
+            </div>
+            <div class="g-online"><i></i> GARAGE ONLINE <em>2088</em></div>
+            <div class="g-top-actions">
+              <button id="btn-menu-mute" class="mini-btn" aria-label="声音开关">
+                <svg viewBox="0 0 24 24" class="ic-sound"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
+                <svg viewBox="0 0 24 24" class="ic-muted"><path d="M4 9v6h4l5 4V5L8 9H4zm13.6 3 2.4 2.4-1.4 1.4-2.4-2.4-2.4 2.4-1.4-1.4 2.4-2.4-2.4-2.4 1.4-1.4 2.4 2.4 2.4-2.4 1.4 1.4z"/></svg>
+              </button>
+              <button id="btn-menu-fullscreen" class="mini-btn" aria-label="全屏">
+                <svg viewBox="0 0 24 24"><path d="M4 9V4h5v2H6v3H4zm11-5h5v5h-2V6h-3V4zM4 15h2v3h3v2H4v-5zm14 0h2v5h-5v-2h3v-3z"/></svg>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div class="g-main">
+          <section class="g-showcase" aria-label="车辆展示">
+            <div class="g-showcase-top">
+              <div class="g-eyebrow"><span>MACHINE</span><b id="showcase-index">01</b><em>/ 03</em><i></i></div>
+              <div class="g-selected"><span></span> SELECTED</div>
+            </div>
+
+            <div class="g-stage" id="garage-stage">
+              <canvas id="garage-preview" width="1000" height="720" aria-hidden="true"></canvas>
+              <canvas id="garage-3d" width="760" height="500" aria-hidden="true"></canvas>
+              <div class="g-stage-loading" id="garage-loading"><span>LOADING 3D MACHINE</span><i></i></div>
+              <div class="g-stage-watermark" aria-hidden="true">APEX</div>
+              <div class="g-stage-caption">
+                <span>NEON APEX // MOTORSPORT</span>
+                <em>PRIVATE GARAGE · 2088</em>
+              </div>
+              <button class="g-arrow prev" id="car-prev" aria-label="上一台车">‹</button>
+              <button class="g-arrow next" id="car-next" aria-label="下一台车">›</button>
+              <div class="g-stage-hint"><kbd>←</kbd><kbd>→</kbd> 切换车辆</div>
+            </div>
+
+            <div class="g-car-info">
+              <div class="g-car-heading">
+                <div class="g-car-name-wrap">
+                  <span class="g-car-brand" id="showcase-brand">NEXUS DYNAMICS</span>
+                  <h2 id="showcase-name">PHANTOM R</h2>
+                  <p><span id="showcase-cn">霓虹幻影</span><i></i><em id="showcase-tag">均衡型 / ALL-ROUND</em></p>
+                </div>
+                <div class="g-car-class">
+                  <span>CLASS</span>
+                  <b id="showcase-class">S1</b>
+                </div>
+              </div>
+              <p class="g-car-desc" id="showcase-desc">为霓虹街道而生的全能猎手。电控四驱把每一匹马力都钉在柏油上，长弯与高速并线同样从容。</p>
+
+              <div class="g-specs">
+                <div class="g-spec"><span>TOP SPEED</span><b id="spec-speed">397</b><small>KM/H</small></div>
+                <div class="g-spec"><span>0–100</span><b id="spec-accel">3.2</b><small>S</small></div>
+                <div class="g-spec"><span>POWER</span><b id="spec-power">640</b><small>PS</small></div>
+                <div class="g-spec"><span>WEIGHT</span><b id="spec-weight">1520</b><small>KG</small></div>
+                <div class="g-spec"><span>DRIVE</span><b id="spec-drive">AWD</b><small>LAYOUT</small></div>
+              </div>
+
+              <div class="g-bars">
+                <div class="g-bar" data-stat="0"><span>速度</span><i><b></b></i><em>80</em></div>
+                <div class="g-bar" data-stat="1"><span>加速</span><i><b></b></i><em>80</em></div>
+                <div class="g-bar" data-stat="2"><span>操控</span><i><b></b></i><em>80</em></div>
+              </div>
+            </div>
+
+            <div class="g-showcase-foot">
+              <span id="showcase-engine">4.0L V8 HYBRID · AWD</span>
+              <span>CONFIGURATOR ONLINE</span>
+            </div>
+          </section>
+
+          <aside class="g-panel" aria-label="车库选择">
+            <div class="g-panel-head">
+              <div>
+                <span>GARAGE</span>
+                <em>车辆选择 / MACHINE</em>
+              </div>
+              <b class="g-panel-index" id="car-index-label">01</b>
+            </div>
+            <div class="g-panel-sub"><span><i></i> 车队收藏</span><em>3 VEHICLES</em></div>
+
+            <div class="g-car-list" id="car-grid"></div>
+
+            <div class="g-paint-row">
+              <div class="g-paint-label"><span>PAINT</span><em id="paint-name">NEON ROSE</em></div>
+              <div class="g-paint-options" id="paint-options"></div>
+            </div>
+
+            <div class="g-divider"></div>
+
+            <div class="g-track-title g-mode-title">
+              <h3><i>02</i> 玩法模式 <span>MODE</span></h3>
+              <em>SELECT ARCADE</em>
+            </div>
+            <div class="g-mode-list" id="mode-grid"></div>
+            <p class="g-mode-desc" id="mode-desc"></p>
+
+            <div class="g-track-title">
+              <h3><i>03</i> 赛道选择 <span>TRACK</span></h3>
+              <em>SELECT CIRCUIT</em>
+            </div>
+            <div class="g-track-list" id="track-grid"></div>
+
+            <div class="g-map">
+              <div class="g-map-head"><span>CIRCUIT MAP</span><em id="map-length">4.55 KM</em></div>
+              <canvas id="track-map" width="600" height="120" aria-hidden="true"></canvas>
+              <div class="g-map-foot"><span id="map-sectors">S1 · S2 · S3</span><span>LIVE TRACK</span></div>
+            </div>
+
+            <div class="g-conditions">
+              <div><span>CIRCUIT</span><b id="panel-track-name">SUNSET STRIP</b></div>
+              <div><span>WEATHER</span><b id="panel-weather">DRY · 24°C</b></div>
+              <div><span>START GRID</span><b>7 CARS</b></div>
+            </div>
+
+            <button id="btn-start" class="cta g-start">
+              <span class="cta-main">点火出发</span>
+              <span class="cta-sub">IGNITION <b>▶</b></span>
+            </button>
+
+            <div class="g-panel-foot">
+              <div><span>LAPS</span><b>2</b></div>
+              <div><span>RIVALS</span><b>6</b></div>
+              <div><span>CLASS</span><b id="menu-class">S1</b></div>
+              <div class="g-ready"><i></i> READY TO RACE</div>
+            </div>
+          </aside>
+        </div>
+
+        <footer class="g-footer">
+          <div class="g-controls">
+            <span><kbd>W</kbd><kbd>↑</kbd> 加速</span>
+            <span><kbd>S</kbd><kbd>↓</kbd> 刹车</span>
+            <span><kbd>A</kbd><kbd>D</kbd> 转向</span>
+            <span><kbd>SPACE</kbd> 氮气</span>
+            <span><kbd>SHIFT</kbd> 漂移</span>
+            <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 模式</span>
+            <span class="g-control-tip">手机：单指滑动转向 · 上滑氮气 · 下滑刹车</span>
+          </div>
+          <div class="g-version">NEON APEX · BUILD 1.4.0 <span>/</span> ONE-FINGER EDITION</div>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ══════════════ PAUSE ══════════════ -->
+    <section id="screen-pause" class="screen overlay hidden">
+      <div class="overlay-card pause-card">
+        <div class="overlay-kicker">PAUSED</div>
+        <h2>比赛暂停</h2>
+        <p class="overlay-sub">深呼吸，终点就在前面。</p>
+        <div class="overlay-actions">
+          <button id="btn-resume" class="cta small">继续比赛 <span>RESUME</span></button>
+          <button id="btn-restart" class="ghost">重新开始</button>
+          <button id="btn-quit" class="ghost">返回车库</button>
+          <button id="btn-control-pause" class="ghost control-switch">操控：轻松单指</button>
+        </div>
+        <div class="pause-controls"><kbd>ESC</kbd> 继续 &nbsp; <kbd>R</kbd> 重开 &nbsp; <kbd>M</kbd> 静音</div>
+      </div>
+    </section>
+
+    <!-- ══════════════ RESULTS ══════════════ -->
+    <section id="screen-results" class="screen overlay hidden">
+      <div class="overlay-card results-card">
+        <div class="results-topline">
+          <span>RACE COMPLETE</span>
+          <em id="result-seal">FINISH</em>
+        </div>
+        <div class="results-rank">
+          <div class="rank-pos"><small>P</small><b id="result-rank">1</b></div>
+          <div class="rank-info">
+            <h2 id="result-title">冠军</h2>
+            <p id="result-sub">你统治了这条赛道。</p>
+          </div>
+        </div>
+        <div class="results-grid">
+          <div class="result-stat"><span>总时间</span><b id="result-total">00:00.000</b></div>
+          <div class="result-stat"><span>最佳单圈</span><b id="result-best">00:00.000</b><em id="result-newbest" class="badge hidden">NEW RECORD</em></div>
+          <div class="result-stat"><span>漂移得分</span><b id="result-drift">0</b></div>
+          <div class="result-stat"><span>最高速度</span><b id="result-speed">0 <small>KM/H</small></b></div>
+        </div>
+        <div class="results-arcade hidden" id="result-arcade">
+          <div class="ra-head"><span>ARCADE SCORE · 街机总分</span><b id="result-arc-grade">C</b></div>
+          <strong id="result-arc-score">0</strong>
+          <em id="result-arc-meta">RINGS 0 · MAX COMBO 0 · 挑战 0/3</em>
+        </div>
+        <div class="results-actions">
+          <button id="btn-again" class="cta small">再跑一局 <span>RACE AGAIN</span></button>
+          <button id="btn-garage" class="ghost">返回车库</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="rotate-hint" aria-hidden="true">横屏体验更佳 · ROTATE YOUR DEVICE</div>
+  </div>
+
+  <script defer data-cfasync="false" src="js/audio.js?v=97"></script>
+  <script defer data-cfasync="false" src="js/sprites.js?v=97"></script>
+  <script defer data-cfasync="false" src="js/track.js?v=97"></script>
+  <script defer data-cfasync="false" src="js/arcade.js?v=97"></script>
+  <script defer data-cfasync="false" src="js/touch-easy.js?v=97"></script>
+  <script defer data-cfasync="false" src="js/three.min.js?v=97"></script>
+  <script defer data-cfasync="false" src="js/DRACOLoader.js?v=97"></script>
+  <script defer data-cfasync="false" src="js/GLTFLoader.js?v=97"></script>
+  <script defer data-cfasync="false" src="js/showroom3d.js?v=97"></script>
+  <script defer data-cfasync="false" src="js/race3d.js?v=97"></script>
+  <script defer data-cfasync="false" src="js/game.js?v=97"></script>
+</body>
+</html>
