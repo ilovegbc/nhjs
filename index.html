@@ -6,23 +6,31 @@
   <meta name="theme-color" content="#07040f">
   <title>NEON APEX · 霓虹极速</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%2307040f'/%3E%3Ctext x='32' y='45' font-family='Arial' font-size='38' font-weight='700' text-anchor='middle' fill='%23ff2e8a'%3EN%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/style.css?v=97">
-  <link rel="stylesheet" href="css/garage.css?v=97">
-  <link rel="preload" as="fetch" href="js/draco/draco_decoder.wasm" crossorigin="anonymous">
-  <link rel="preload" as="fetch" href="js/draco/draco_wasm_wrapper.js" crossorigin="anonymous">
+  <script src="js/perf.js?v=98"></script>
+  <link rel="stylesheet" href="css/style.css?v=98">
+  <link rel="stylesheet" href="css/garage.css?v=98">
   <script data-cfasync="false">
-    /* Start the selected car model download before the engine scripts run.
-       Keep this id -> file map in sync with CARS in js/game.js. */
+    /* Only the 3D path needs Draco + one car model; the 2D path downloads neither.
+       URLs must match the loader exactly, otherwise the browser fetches twice.
+       Keep the id -> file map in sync with CARS in js/game.js and state.assets
+       in js/showroom3d.js (all use the same ?v=98). */
     (function () {
       try {
+        if (!window.NeonPerf || !window.NeonPerf.load3d) return;
         var map = { phantom: 'porsche-911-930', viper: 'ferrari', kitsune: 'carconcept' };
         var id = new URLSearchParams(location.search).get('car') || localStorage.getItem('neonapex.car') || 'phantom';
-        var link = document.createElement('link');
-        link.rel = 'preload';
-        link.as = 'fetch';
-        link.crossOrigin = 'anonymous';
-        link.href = 'assets/' + (map[id] || map.phantom) + '.glb?v=97';
-        document.head.appendChild(link);
+        var add = function (href, as) {
+          var link = document.createElement('link');
+          link.rel = 'preload';
+          link.as = as;
+          link.crossOrigin = 'anonymous';
+          link.href = href;
+          document.head.appendChild(link);
+        };
+        /* DRACOLoader requests these two without a query string. */
+        add('js/draco/draco_decoder.wasm', 'fetch');
+        add('js/draco/draco_wasm_wrapper.js', 'fetch');
+        add('assets/' + (map[id] || map.phantom) + '.glb?v=98', 'fetch');
       } catch (e) { /* preload is optional */ }
     })();
   </script>
@@ -354,16 +362,14 @@
     <div id="rotate-hint" aria-hidden="true">横屏体验更佳 · ROTATE YOUR DEVICE</div>
   </div>
 
-  <script defer data-cfasync="false" src="js/audio.js?v=97"></script>
-  <script defer data-cfasync="false" src="js/sprites.js?v=97"></script>
-  <script defer data-cfasync="false" src="js/track.js?v=97"></script>
-  <script defer data-cfasync="false" src="js/arcade.js?v=97"></script>
-  <script defer data-cfasync="false" src="js/touch-easy.js?v=97"></script>
-  <script defer data-cfasync="false" src="js/three.min.js?v=97"></script>
-  <script defer data-cfasync="false" src="js/DRACOLoader.js?v=97"></script>
-  <script defer data-cfasync="false" src="js/GLTFLoader.js?v=97"></script>
-  <script defer data-cfasync="false" src="js/showroom3d.js?v=97"></script>
-  <script defer data-cfasync="false" src="js/race3d.js?v=97"></script>
-  <script defer data-cfasync="false" src="js/game.js?v=97"></script>
+  <!-- Core game: boots on its own, no WebGL dependency. -->
+  <script defer data-cfasync="false" src="js/audio.js?v=98"></script>
+  <script defer data-cfasync="false" src="js/sprites.js?v=98"></script>
+  <script defer data-cfasync="false" src="js/track.js?v=98"></script>
+  <script defer data-cfasync="false" src="js/arcade.js?v=98"></script>
+  <script defer data-cfasync="false" src="js/touch-easy.js?v=98"></script>
+  <script defer data-cfasync="false" src="js/game.js?v=98"></script>
+  <!-- Streams three.js / GLTF / Draco / 3D renderers only when useful. -->
+  <script defer data-cfasync="false" src="js/boot3d.js?v=98"></script>
 </body>
 </html>
